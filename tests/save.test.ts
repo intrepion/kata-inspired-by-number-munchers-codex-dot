@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createGame, command } from "../src/game";
-import { numeric } from "../src/math";
+import { numeric, ruleFor } from "../src/math";
 import { encode, decode, readSave, writeSave, SAVE_KEY } from "../src/save";
 it("preserves the exact board, progression and clocks, resuming active play paused", () => {
   const g = createGame("factors", 7);
@@ -63,4 +63,59 @@ it("restores completion and keeps a best result across a fresh run", () => {
   const fresh = decode(encode(createGame("primes"), completed!.best));
   expect(fresh?.game.score).toBe(0);
   expect(fresh?.best).toEqual({ score: 50, patch: 1 });
+});
+
+it("round-trips an expression board and a sixth-patch victory", () => {
+  const game = createGame("equality", 123);
+  expect(decode(encode(game, { score: 0, patch: 0 }))?.game.cells).toEqual(
+    game.cells,
+  );
+  for (let i = 1; i < 6; i++) {
+    game.status = "cleared";
+    command(game, "next");
+  }
+  game.cells.fill(null);
+  game.status = "won";
+  expect(decode(encode(game, { score: 400, patch: 6 }))?.game).toEqual(game);
+});
+
+it("rejects invalid rule, shelter, enemy and outcome data without accepting a partial save", () => {
+  const good = encode(createGame(), { score: 0, patch: 0 });
+  type Snapshot = ReturnType<typeof createGame>;
+  const edits: Array<(g: Snapshot) => void> = [
+    (g) => {
+      g.rule = ruleFor("factors", 1);
+    },
+    (g) => {
+      g.cells[0] = { label: "", value: Infinity };
+    },
+    (g) => {
+      g.shelter = 30;
+    },
+    (g) => {
+      g.enemies = [];
+    },
+    (g) => {
+      g.enemies[0]!.direction = 0 as 1;
+    },
+    (g) => {
+      g.lives = 0;
+    },
+    (g) => {
+      g.status = "cleared";
+    },
+    (g) => {
+      g.status = "won";
+      g.cells.fill(null);
+    },
+    (g) => {
+      g.cells.fill(null);
+    },
+  ];
+  for (const edit of edits) {
+    const saved = JSON.parse(good) as { game: Snapshot };
+    edit(saved.game);
+    expect(decode(JSON.stringify(saved))).toBeNull();
+  }
+  expect(decode(" ".repeat(20001))).toBeNull();
 });

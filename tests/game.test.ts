@@ -197,3 +197,47 @@ it("does not catch up a long background frame and cannot act while paused", () =
   tick(g, 250);
   expect(g.time).toBe(250);
 });
+
+it("delays a drifter if its new row opens directly onto shelter", () => {
+  const g = createGame("multiples", 4);
+  command(g, "start");
+  g.time = 71950;
+  Object.assign(g.enemies[0]!, { active: false, spawnAt: 72000 });
+  tick(g, 50);
+  expect(g.shelter).toBe(24);
+  expect(g.enemies[0]).toMatchObject({ active: false, spawnAt: 73000 });
+  for (let i = 0; i < 4; i++) tick(g, 250);
+  expect(g.enemies[0]!.active).toBe(false);
+  expect(g.enemies[0]!.spawnAt).toBe(74000);
+});
+
+it("turns a left-moving drifter back from the shelter rather than entering it", () => {
+  const g = createGame("multiples", 4);
+  command(g, "start");
+  Object.assign(g.enemies[0]!, {
+    active: true,
+    position: 15,
+    direction: -1,
+    nextMoveAt: 50,
+  });
+  tick(g, 50);
+  expect(g.enemies[0]).toMatchObject({
+    position: 15,
+    direction: 1,
+    active: true,
+  });
+  expect(g.lives).toBe(4);
+});
+
+it("routes the tracker back from the board’s right edge", () => {
+  const g = createGame("multiples", 4);
+  for (let n = 1; n < 4; n++) {
+    g.status = "cleared";
+    command(g, "next");
+  }
+  g.player = 22;
+  Object.assign(g.enemies[1]!, { active: true, position: 29, nextMoveAt: 50 });
+  tick(g, 50);
+  expect(g.enemies[1]!.position).toBe(28);
+  expect(g.lives).toBe(4);
+});
